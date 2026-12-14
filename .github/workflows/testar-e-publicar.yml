@@ -127,6 +127,10 @@ jobs:
         env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
         run: node scripts/testar-salvar-so-mudou.mjs
 
+      - name: Lava rápido desativado fica fechado para a equipe
+        env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
+        run: node scripts/testar-empresa-desativada.mjs
+
       - name: Rodízio de backups e trava de tamanho
         run: node scripts/testar-rodizio-backup.mjs
 

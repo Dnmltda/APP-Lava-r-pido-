@@ -56,9 +56,18 @@ function acharVinculo(app, usuarioId, empresaId) {
   }
 }
 
+// Revisão 12/2026 (item 6): lava rápido desativado não dá acesso a ninguém.
+function empresaAtiva(app, empresaId) {
+  try {
+    return app.findRecordById("empresas", empresaId).getBool("ativo");
+  } catch (_) {
+    return false;
+  }
+}
+
 function ehPatraoAtivo(app, usuarioId, empresaId) {
   const v = acharVinculo(app, usuarioId, empresaId);
-  return !!v && v.getBool("ativo") && v.getString("papel") === "patrao";
+  return !!v && v.getBool("ativo") && v.getString("papel") === "patrao" && empresaAtiva(app, empresaId);
 }
 
 // Acessos extras que o dono libera por pessoa (campos perm_* do vínculo).
@@ -66,7 +75,7 @@ function ehPatraoAtivo(app, usuarioId, empresaId) {
 const ACESSOS = ["clientes", "valores", "cameras", "catalogo"];
 function temAcesso(app, usuarioId, empresaId, acesso) {
   const v = acharVinculo(app, usuarioId, empresaId);
-  if (!v || !v.getBool("ativo")) return false;
+  if (!v || !v.getBool("ativo") || !empresaAtiva(app, empresaId)) return false;
   const papel = v.getString("papel");
   if (papel === "patrao") return true;
   if (papel === "cliente") return false;
@@ -1659,6 +1668,7 @@ function recalcularAtendimento(app, clienteId, empresaId) {
 const MAX_CARROS_POR_PEDIDO = 30;
 
 module.exports = {
+  empresaAtiva,
   MAX_CARROS_POR_PEDIDO,
   recalcularAtendimento,
   porteNaEmpresa,
