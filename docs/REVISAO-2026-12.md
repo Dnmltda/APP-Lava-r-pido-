@@ -387,3 +387,16 @@ Tempo = trabalho do Claude com teste. Risco = chance de atrapalhar o que já fun
 Todos os 20 testes passaram no servidor local depois das mudanças (1.072 verificações), e o build do app também.
 Observação: um backup de banco **vazio** gerado no computador tem cerca de 0,46 MB. O de 03/11 na produção
 tem cerca de 250 KB, menos que um banco vazio. A comparação do item 2 vai mostrar se ele está incompleto.
+
+### 9.1 Conferido no GitHub em 14/12/2026
+
+- **Backup diário**: falhou todo dia (pelo menos de 25/11 a 13/12). Rodado à mão com o workflow novo, **funcionou**:
+  `diario_20261214170855.zip` com 0,25 MB, guardado como artefato por 90 dias. A trava avisou corretamente
+  que ele tem menos da metade do maior dos últimos 7 (2,42 MB), e nada foi apagado no servidor.
+  Contagem na produção hoje: 3 lava rápidos, 11 usuários, 13 vínculos, 11 serviços, 4 produtos, 1 câmera,
+  32 eventos de câmera e **nenhuma** venda, fila, caixa, vale ou holerite.
+- **Testar e publicar**: vermelho desde antes da revisão, sempre no passo "Acessos". Causa: no servidor de teste todos
+  os scripts entram pelo mesmo IP e o limite de 10 logins a cada 5 minutos travava o administrador dos testes.
+  Corrigido no servidor de teste apenas (`scripts/ci-limite-login.mjs`), produção sem mudança.
+- O passo "publicar" do workflow ainda aponta para o Fly.io (item 8 da lista). A Hostinger só recebe versão nova
+  quando o Claude empacota e envia pela API, então um envio ao GitHub não muda a produção.
