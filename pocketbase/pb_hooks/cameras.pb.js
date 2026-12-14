@@ -68,6 +68,9 @@ onRecordEnrich((e) => {
   const superusuario = !!auth && auth.isSuperuser();
   if (!superusuario && !require(`${__hooks}/lib.js`).ehPatraoAtivo(e.app, auth ? auth.id : "", e.record.getString("empresa"))) {
     e.record.hide("endereco_stream", "caminho", "chave_sensor");
+  } else {
+    // Revisão 12/2026: a chave do sensor é campo oculto na coleção (ninguém filtra por ela); o dono a recebe.
+    e.record.unhide("chave_sensor");
   }
   e.next();
 }, "cameras");
@@ -87,6 +90,16 @@ onRealtimeSubscribeRequest((e) => {
     try {
       t = decodeURIComponent(t);
     } catch (_) {}
+    // Revisão 12/2026: o servidor decodifica o JSON das opções ("\u0063have_sensor" vira "chave_sensor").
+    // Confere também o texto já decodificado.
+    const i = t.indexOf("options=");
+    if (i >= 0) {
+      try {
+        t += " " + JSON.stringify(JSON.parse(t.slice(i + 8)));
+      } catch (_) {
+        throw new BadRequestError("Filtro inválido.");
+      }
+    }
     t = t.toLowerCase();
     if ((t.indexOf("cameras") === 0 || t.indexOf("camera_eventos") === 0) && ["gateway_token", "chave_sensor", "endereco_stream", "caminho"].some((c) => t.indexOf(c) >= 0)) {
       throw new BadRequestError("Filtro inválido.");

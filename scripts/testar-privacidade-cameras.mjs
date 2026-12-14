@@ -63,6 +63,37 @@ async function assinar(token, assinatura) {
   return r.status;
 }
 
+// Assina e fica ouvindo; devolve se chegou algum evento da coleção depois de "acao()".
+async function assinarEOuvir(token, assinatura, acao) {
+  const ctl = new AbortController();
+  const res = await fetch(PB + "/api/realtime", { signal: ctl.signal });
+  const leitor = res.body.getReader();
+  let texto = "";
+  let clientId = "";
+  for (let i = 0; i < 20 && !clientId; i++) {
+    const { value, done } = await leitor.read();
+    if (done) break;
+    texto += new TextDecoder().decode(value);
+    clientId = (/"clientId":"([^"]+)"/.exec(texto) || [])[1] || "";
+  }
+  const r = await api("POST", "/api/realtime", { token, body: { clientId, subscriptions: [assinatura] } });
+  if (r.status !== 204) {
+    ctl.abort();
+    return { status: r.status, chegou: false };
+  }
+  texto = "";
+  await acao();
+  const limite = Date.now() + 3000;
+  let chegou = false;
+  while (Date.now() < limite && !chegou) {
+    const lido = await Promise.race([leitor.read(), new Promise((ok) => setTimeout(() => ok({ value: null }), 500))]);
+    if (lido.value) texto += new TextDecoder().decode(lido.value);
+    chegou = /"action":"update"/.test(texto);
+  }
+  ctl.abort();
+  return { status: r.status, chegou };
+}
+
 async function main() {
   const adm = await api("POST", "/api/collections/_superusers/auth-with-password", { body: { identity: PB_ADMIN_EMAIL, password: PB_ADMIN_PASSWORD } });
   if (adm.status !== 200) throw new Error("Login do admin falhou");
@@ -122,6 +153,25 @@ async function main() {
       checar("tempo real: assinar câmeras filtrando pela chave recusado", st === 400, st);
       const st2 = await assinar(p.token, `camera_eventos?options=${encodeURIComponent(JSON.stringify({ query: { filter: 'camera.chave_sensor~"a%"' } }))}`);
       checar("tempo real: assinar histórico filtrando pela chave recusado", st2 === 400, st2);
+    }
+
+    console.log("\nTruque de escrita no tempo real (revisão 12/2026, item 7)");
+    {
+      // \u0063have_sensor vira chave_sensor quando o servidor lê o JSON: a lista de palavras não pegava.
+      const disfarce = JSON.stringify({ query: { filter: `chave_sensor~"${chave.slice(0, 3)}%"` } }).replace("chave_sensor", "\\u0063have_sensor");
+      const res = await assinarEOuvir(gerente.token, `cameras/${cam.id}?options=${encodeURIComponent(disfarce)}`, () =>
+        api("PATCH", `/api/collections/cameras/records/${cam.id}`, { token: patrao.token, body: { nome: "Box 1 teste" } }),
+      );
+      checar("filtro disfarçado pela chave não devolve nada (não dá para adivinhar a chave)", !res.chegou, res);
+      for (const campo of ["endereco_stream", "gateway_token", "caminho"]) {
+        const d2 = JSON.stringify({ query: { filter: `${campo}~"h%"` } }).replace(campo, "\\u" + campo.charCodeAt(0).toString(16).padStart(4, "0") + campo.slice(1));
+        const st4 = await assinar(gerente.token, `cameras?options=${encodeURIComponent(d2)}`);
+        checar(`tempo real: filtro disfarçado por ${campo} recusado`, st4 === 400, st4);
+      }
+      const normal = await assinarEOuvir(gerente.token, `cameras/${cam.id}`, () =>
+        api("PATCH", `/api/collections/cameras/records/${cam.id}`, { token: patrao.token, body: { nome: "Box 1" } }),
+      );
+      checar("sem filtro, o aviso de mudança continua chegando", normal.chegou, normal);
     }
 
     console.log("\nDono e uso normal");
