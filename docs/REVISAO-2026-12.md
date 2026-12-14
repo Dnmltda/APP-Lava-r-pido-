@@ -372,3 +372,18 @@ Tempo = trabalho do Claude com teste. Risco = chance de atrapalhar o que já fun
 5. **Tema**: escuro como padrão (padrão novo) ou claro (planejamento antigo)?
 6. **Instalações**: autoriza eu ler e depois instalar o plugin Claude Security e a skill da Cloudflare? E o Playwright no
    computador, para rodar o teste de navegador antes de cada publicação?
+
+---
+
+## 9. Andamento da Fase 2 (lista aprovada pelo Diego em 14/12/2026)
+
+| # | Item | Situação | Prova |
+|---|---|---|---|
+| 1 | Limite de login | ✅ feito. Na produção o limite por IP **resiste** a cabeçalho falso (11ª tentativa com IP falso bloqueada, conferido em 14/12). Foi acrescentado um limite por celular: 10 senhas erradas em 15 min bloqueiam aquele celular, mesmo trocando de IP | `testar-login-celular.mjs` 7/7 |
+| 2 | Comparar backups 24/10 e 03/11 | ⏳ esperando os arquivos. Ferramenta pronta: `scripts/comparar-backups.mjs` (só lê, não restaura) | testada com dois backups locais |
+| 3 | Backup: rodízio, trava, resumo | ✅ feito no código; vale no GitHub depois do envio | `testar-rodizio-backup.mjs` 15/15 + trava conferida num servidor local |
+| 4 | Trancar `limpar-producao.mjs` | ✅ feito | `testar-limpeza.mjs` 14/14 |
+
+Todos os 20 testes passaram no servidor local depois das mudanças (1.072 verificações), e o build do app também.
+Observação: um backup de banco **vazio** gerado no computador tem cerca de 0,46 MB. O de 03/11 na produção
+tem cerca de 250 KB, menos que um banco vazio. A comparação do item 2 vai mostrar se ele está incompleto.
