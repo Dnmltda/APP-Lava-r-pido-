@@ -51,6 +51,10 @@ jobs:
           LR_CAMERAS_LOCAL=1 nohup ./bin/pocketbase serve --dir ./pb_data --migrationsDir ./pb_migrations --hooksDir ./pb_hooks --publicDir ../web/dist --http 127.0.0.1:8090 > pb.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8090/api/health && break; sleep 1; done
 
+      - name: Limite de login folgado só no servidor de teste (todos os testes entram pelo mesmo IP)
+        env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
+        run: node scripts/ci-limite-login.mjs 1000
+
       - name: Teste de isolamento (Etapa 1)
         env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
         run: node scripts/testar-isolamento.mjs
@@ -136,6 +140,10 @@ jobs:
       - name: Backup e restauração (Etapa 8)
         env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
         run: node scripts/testar-backup.mjs
+
+      - name: Limite de login de volta ao da produção (10 a cada 5 min) antes da auditoria
+        env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
+        run: node scripts/ci-limite-login.mjs 10
 
       - name: Auditoria de segurança (Etapa 8)
         env: { PB_ADMIN_EMAIL: ci@teste.local, PB_ADMIN_PASSWORD: SenhaCI-123456 }
