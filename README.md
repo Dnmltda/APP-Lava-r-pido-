@@ -235,7 +235,7 @@ scripts/                   criar empresa, testar isolamento, baixar PocketBase
 | Workflow | Quando | O que faz |
 |---|---|---|
 | `testar-e-publicar.yml` | push no `main`, PR, manual | build + testes de todas as etapas (isolamento, fila, regras, vendas, painéis, avisos, câmeras); se passar e for `main`, publica no Fly (cria app/volume na 1ª vez) |
-| `backup-diario.yml` | todo dia 03:00 (Brasília), manual | backup completo do PocketBase guardado 90 dias como artefato |
+| `backup-diario.yml` | todo dia 03:00 (Brasília), manual | backup completo do PocketBase guardado 90 dias como artefato, com tamanho e registros por coleção no resumo. No servidor: 7 diários + 1 por semana (5) + 1 por mês (12). Se o backup novo encolher mais da metade, nada é apagado e o workflow fica vermelho |
 | `criar-empresa.yml` | manual | cria lava rápido + patrão (senha gerada) ou a demo |
 
 Secrets necessários: `FLY_API_TOKEN` (org token), `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`.

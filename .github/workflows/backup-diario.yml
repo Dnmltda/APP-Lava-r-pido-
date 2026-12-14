@@ -1,5 +1,8 @@
 # Todo dia às 03:00 (Brasília): gera um backup completo do PocketBase (banco +
 # arquivos) e guarda FORA do servidor, como artefato do GitHub (90 dias).
+# Revisão 12/2026: o resumo mostra o tamanho e os registros por coleção; se o backup novo
+# tiver menos da metade do maior dos últimos 7, nada é apagado no servidor e o workflow fica
+# vermelho (o .zip é guardado mesmo assim).
 name: Backup diário
 
 on:
@@ -7,24 +10,38 @@ on:
     - cron: "0 6 * * *"
   workflow_dispatch:
 
-env:
-  FLY_APP: ${{ vars.FLY_APP || 'dnm-lava-rapido' }}
-
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Conferir configuração
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          PB_ADMIN_EMAIL: ${{ secrets.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ secrets.PB_ADMIN_PASSWORD }}
+        run: |
+          faltando=""
+          [ -z "$APP_URL" ] && faltando="$faltando APP_URL(variável)"
+          [ -z "$PB_ADMIN_EMAIL" ] && faltando="$faltando PB_ADMIN_EMAIL(secret)"
+          [ -z "$PB_ADMIN_PASSWORD" ] && faltando="$faltando PB_ADMIN_PASSWORD(secret)"
+          if [ -n "$faltando" ]; then
+            echo "::error::Backup NÃO feito. Falta cadastrar no GitHub:$faltando (ver COWORK.md, Passo 1)."
+            exit 1
+          fi
       - name: Gerar e baixar backup
         env:
-          PB_URL: ${{ vars.APP_URL || format('https://{0}.fly.dev', env.FLY_APP) }}
+          PB_URL: ${{ vars.APP_URL }}
           PB_ADMIN_EMAIL: ${{ secrets.PB_ADMIN_EMAIL }}
           PB_ADMIN_PASSWORD: ${{ secrets.PB_ADMIN_PASSWORD }}
         run: node scripts/backup.mjs backups
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: backup-${{ github.run_id }}
-          path: backups/*.zip
+          path: |
+            backups/*.zip
+            backups/*-contagem.json
           retention-days: 90
-          if-no-files-found: error
+          if-no-files-found: ignore
