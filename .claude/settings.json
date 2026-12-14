@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(node scripts/testar-*)",
+      "Bash(node scripts/auditar-seguranca.mjs*)",
+      "Bash(node scripts/comparar-backups.mjs*)",
+      "Bash(npm run build*)",
+      "Bash(npx tsc*)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git checkout -- *)",
+      "Bash(git branch -D*)",
+      "Bash(rm *)",
+      "Bash(del *)",
+      "Bash(*Remove-Item*)",
+      "Bash(*migrate down*)",
+      "Bash(*limpar-producao*)",
+      "Bash(*backup.mjs*)",
+      "Bash(*criar-empresa*)",
+      "Bash(*empacotar-hostinger*)",
+      "Bash(*/api/backups/*restore*)",
+      "PowerShell(*Remove-Item*)",
+      "PowerShell(git push*)"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/bloquear-segredo.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}

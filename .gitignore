@@ -10,3 +10,6 @@ pocketbase/bin/
 dist-hostinger/
 deploy/hostinger/execve/execve.node
 deploy/hostinger/pocketbase/pocketbase
+
+# Claude Code: preferências pessoais ficam fora do Git
+.claude/settings.local.json
