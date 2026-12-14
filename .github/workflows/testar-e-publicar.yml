@@ -22,9 +22,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -38,7 +38,7 @@ jobs:
           # Regras dos hooks do React (auditoria 24/10/2026): hook depois de "return" quebra a tela.
           npx --yes oxlint@1.89.0 -A all -D react-hooks/rules-of-hooks src
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: deploy/hostinger/pocketbase/go.mod
           cache-dependency-path: deploy/hostinger/pocketbase/go.sum
@@ -159,7 +159,7 @@ jobs:
 
       - name: Fotos das telas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fotos-navegador
           path: fotos-navegador
@@ -176,8 +176,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: actions/checkout@v7
 
       - name: Verificar secrets
         env:
@@ -193,6 +192,11 @@ jobs:
             echo "::warning::Publicação pulada. Faltam os secrets:$faltando (ver DEPLOY.md)."
             echo "PULAR=1" >> "$GITHUB_ENV"
           fi
+
+      # Revisão 12/2026: a ferramenta do Fly só é instalada se o Fly estiver configurado,
+      # e numa versão fixa (antes vinha do "master", que muda sem aviso).
+      - uses: superfly/flyctl-actions/setup-flyctl@v1.4
+        if: env.PULAR != '1'
 
       - name: Criar app e volume no Fly (só na primeira vez)
         if: env.PULAR != '1'
