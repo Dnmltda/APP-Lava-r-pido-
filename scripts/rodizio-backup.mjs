@@ -49,6 +49,30 @@ export function escolherManter(lista) {
   return { manter, apagar: validos.filter((b) => !manter.has(b.key)).map((b) => b.key) };
 }
 
+// Tamanho do banco de dados (data.db) dentro do .zip do backup, lido do índice do próprio zip, sem
+// descompactar. Usado na trava em vez do tamanho do .zip: o zip inclui o histórico de acessos do servidor
+// (auxiliary.db), que o PocketBase apaga sozinho depois de alguns dias. Em 14/12/2026 o backup "encolheu"
+// de 2,4 MB para 250 KB só por isso: os dados (0,68 MB) eram os mesmos. Devolve null se não achar.
+export function tamanhoDosDados(buf, arquivo = "data.db") {
+  const b = Buffer.from(buf);
+  let fim = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
+    if (b.readUInt32LE(i) === 0x06054b50) { fim = i; break; }
+  }
+  if (fim < 0) return null;
+  const qtd = b.readUInt16LE(fim + 10);
+  let pos = b.readUInt32LE(fim + 16);
+  for (let n = 0; n < qtd && pos + 46 <= b.length; n++) {
+    if (b.readUInt32LE(pos) !== 0x02014b50) return null;
+    const tam = b.readUInt32LE(pos + 24);
+    const lenNome = b.readUInt16LE(pos + 28);
+    const nome = b.toString("utf8", pos + 46, pos + 46 + lenNome);
+    if (nome === arquivo) return tam;
+    pos += 46 + lenNome + b.readUInt16LE(pos + 30) + b.readUInt16LE(pos + 32);
+  }
+  return null;
+}
+
 // novo: tamanho em bytes; anteriores: [{ key, size }] sem o novo. Devolve { ok, maior }.
 export function checarTamanho(novo, anteriores) {
   const recentes = anteriores

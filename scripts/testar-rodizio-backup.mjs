@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Teste: regras do rodízio de backups e da trava de tamanho (revisão 12/2026). Não precisa de servidor.
 //   node scripts/testar-rodizio-backup.mjs
-import { checarTamanho, dataDoNome, escolherManter } from "./rodizio-backup.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
+import { checarTamanho, dataDoNome, escolherManter, tamanhoDosDados } from "./rodizio-backup.mjs";
 
 let falhas = 0;
 let total = 0;
@@ -43,6 +45,30 @@ checar("backup de 2,3 MB passa", checarTamanho(2_300_000, anteriores).ok);
 checar("queda até a metade ainda passa", checarTamanho(1_220_000, anteriores).ok);
 checar("primeiro backup (sem anteriores) passa", checarTamanho(100, []).ok);
 checar("compara só com os 7 mais recentes", checarTamanho(300_000, [...anteriores.map((b) => ({ ...b, size: 400_000 })), { key: lista[50].key, size: 9_000_000 }]).ok);
+
+console.log("Tamanho dos dados dentro do zip:");
+// Monta um zip de verdade (dois arquivos: histórico grande e dados pequenos).
+function zip(arquivos) {
+  const locais = [], centrais = [];
+  let pos = 0;
+  for (const [nome, conteudo] of arquivos) {
+    const n = Buffer.from(nome), dados = deflateRawSync(conteudo);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(8, 8); l.writeUInt32LE(dados.length, 18); l.writeUInt32LE(conteudo.length, 22); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(dados.length, 20); c.writeUInt32LE(conteudo.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(pos, 42);
+    locais.push(l, n, dados); centrais.push(c, n); pos += 30 + n.length + dados.length;
+  }
+  const dir = Buffer.concat(centrais), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(arquivos.length, 8); e.writeUInt16LE(arquivos.length, 10); e.writeUInt32LE(dir.length, 12); e.writeUInt32LE(pos, 16);
+  return Buffer.concat([...locais, dir, e]);
+}
+const z = zip([["auxiliary.db", Buffer.alloc(3_000_000, 7)], ["data.db", Buffer.alloc(680_000, 1)]]);
+checar("lê o tamanho de data.db e ignora o histórico", tamanhoDosDados(z) === 680_000, tamanhoDosDados(z));
+checar("zip sem data.db devolve null", tamanhoDosDados(zip([["outro.txt", Buffer.from("oi")]])) === null);
+checar("arquivo que não é zip devolve null", tamanhoDosDados(Buffer.from("não sou zip")) === null);
+checar("caso de 14/12: histórico sumiu, dados iguais, passa", checarTamanho(680_000, [{ key: lista[1].key, size: 680_000 }]).ok);
+// Os backups reais, se estiverem no computador (pasta fora do Git).
+const real = process.env.BACKUP_REAL;
+if (real && existsSync(real)) checar("backup real: data.db encontrado", tamanhoDosDados(readFileSync(real)) > 0, tamanhoDosDados(readFileSync(real)));
 
 console.log(`\n${total - falhas}/${total} verificações passaram.`);
 process.exit(falhas ? 1 : 0);

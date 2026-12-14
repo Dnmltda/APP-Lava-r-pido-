@@ -4,12 +4,13 @@
 //
 // Revisão 12/2026 (o backup de 03/11 encolheu de ~2,4 MB para ~250 KB):
 //  - rodízio avô-pai-filho no servidor: 7 diários + 1 por semana (5) + 1 por mês (12) — ver rodizio-backup.mjs;
-//  - trava de tamanho: se o backup novo tiver menos da metade do maior dos 7 anteriores, NADA é apagado
+//  - trava de tamanho: se os DADOS (data.db dentro do zip) do backup novo tiverem menos da metade do maior
+//    dos 7 anteriores, NADA é apagado
 //    e o script termina com erro (código 3) para o workflow ficar vermelho. Para aceitar a queda de
 //    propósito (ex.: limpeza combinada com o Diego), rode com PERMITIR_ENCOLHER=1;
 //  - resumo com o tamanho e a quantidade de registros de cada coleção (também no resumo do GitHub).
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { checarTamanho, escolherManter } from "./rodizio-backup.mjs";
+import { checarTamanho, dataDoNome, escolherManter, tamanhoDosDados } from "./rodizio-backup.mjs";
 
 const PB = (process.env.PB_URL || "").replace(/\/$/, "");
 const { PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD, GITHUB_STEP_SUMMARY } = process.env;
@@ -45,14 +46,18 @@ const nome = `diario_${data}.zip`;
 await api("POST", "/api/backups", token, { name: nome });
 
 const arquivoToken = (await api("POST", "/api/files/token", token)).token;
-const res = await fetch(`${PB}/api/backups/${nome}?token=${arquivoToken}`);
-if (!res.ok) throw new Error(`download: ${res.status}`);
-const buf = Buffer.from(await res.arrayBuffer());
+async function baixar(chave) {
+  const r = await fetch(`${PB}/api/backups/${encodeURIComponent(chave)}?token=${arquivoToken}`);
+  if (!r.ok) throw new Error(`download ${chave}: ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+const buf = await baixar(nome);
 mkdirSync(pasta, { recursive: true });
 writeFileSync(`${pasta}/${nome}`, buf);
 
 linha(`### Backup ${nome}`);
-linha(`- Tamanho: **${mb(buf.length)}**`);
+const dadosNovo = tamanhoDosDados(buf);
+linha(`- Tamanho: **${mb(buf.length)}** (dados: ${dadosNovo === null ? "não encontrado" : mb(dadosNovo)})`);
 
 // Quantidade de registros por coleção (para ver na hora se algo sumiu).
 const colecoes = (await api("GET", "/api/collections?perPage=200", token)).items.filter((c) => !c.system && c.type !== "view");
@@ -70,10 +75,16 @@ linha("");
 // Rodízio e trava de tamanho.
 const diarios = (await api("GET", "/api/backups", token)).filter((b) => b.key.startsWith("diario_"));
 const anteriores = diarios.filter((b) => b.key !== nome);
-const tamanho = checarTamanho(buf.length, anteriores);
+// A trava compara só os dados (data.db). Baixa os 7 anteriores mais recentes para ler esse tamanho.
+const recentes = anteriores.filter((b) => dataDoNome(b.key)).sort((a, b) => dataDoNome(b.key) - dataDoNome(a.key)).slice(0, 7);
+const comDados = [];
+for (const b of recentes) comDados.push({ key: b.key, size: tamanhoDosDados(await baixar(b.key)) ?? b.size });
+const tamanho = dadosNovo === null ? { ok: false, maior: 0 } : checarTamanho(dadosNovo, comDados);
 let codigo = 0;
 if (!tamanho.ok && !PERMITIR_ENCOLHER) {
-  linha(`> ⚠️ **Atenção:** este backup (${mb(buf.length)}) tem menos da metade do maior dos últimos 7 (${mb(tamanho.maior)}).`);
+  linha(dadosNovo === null
+    ? "> ⚠️ **Atenção:** o banco de dados (data.db) não foi encontrado dentro do backup."
+    : `> ⚠️ **Atenção:** os dados deste backup (${mb(dadosNovo)}) têm menos da metade do maior dos últimos 7 (${mb(tamanho.maior)}).`);
   linha("> Nenhum backup antigo foi apagado. Confira se alguém apagou dados antes de seguir.");
   codigo = 3;
 } else {
