@@ -1,19 +1,39 @@
 #!/usr/bin/env node
 // Deixa a produção limpa para testes com pessoas de verdade:
 //   - apaga empresas de teste automático (slug "teste-*") e tudo delas;
-//   - apaga todas as contas, MENOS os celulares em MANTER;
 //   - na empresa demo, apaga o movimento (fila, pedidos, vendas, avaliações, caixa,
 //     vales, holerites, metas, bônus, eventos de câmera). Mantém a configuração,
-//     serviços, produtos e câmeras.
+//     serviços, produtos e câmeras;
+//   - apaga contas de teste: SÓ quem tem vínculo apenas com empresas "teste-*" ou com a demo,
+//     menos os celulares da lista MANTER. Conta ligada a um lava rápido real NUNCA é apagada.
+//     Contas sem nenhum vínculo só saem com --incluir-sem-vinculo.
 // O histórico de auditoria é imutável por regra do sistema e não é apagado.
 //
-//   PB_URL=... PB_ADMIN_EMAIL=... PB_ADMIN_PASSWORD=... node scripts/limpar-producao.mjs            (só mostra)
-//   PB_URL=... PB_ADMIN_EMAIL=... PB_ADMIN_PASSWORD=... node scripts/limpar-producao.mjs --executar  (apaga)
+// Travas (revisão 12/2026, depois do backup de 03/11 ter encolhido):
+//   - MANTER é obrigatório (não existe lista padrão);
+//   - com --executar, um backup é gerado ANTES e o tamanho é conferido. Sem backup, nada é apagado.
+//
+//   PB_URL=... PB_ADMIN_EMAIL=... PB_ADMIN_PASSWORD=... MANTER=11900000001,11900000002 \
+//     node scripts/limpar-producao.mjs                       (só mostra)
+//   ... node scripts/limpar-producao.mjs --executar          (gera backup e apaga)
 
 const PB = (process.env.PB_URL || "http://127.0.0.1:8090").replace(/\/$/, "");
 const { PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD } = process.env;
 const EXECUTAR = process.argv.includes("--executar");
-const MANTER = (process.env.MANTER || "11920000001,11920000002,11920000003,11920000004,11920000005").split(",");
+const SEM_VINCULO = process.argv.includes("--incluir-sem-vinculo");
+const MANTER = String(process.env.MANTER || "")
+  .split(",")
+  .map((c) => c.replace(/\D/g, ""))
+  .filter(Boolean);
+if (!MANTER.length) {
+  console.error("Defina MANTER com os celulares que NÃO podem ser apagados (separados por vírgula).");
+  console.error("Ex.: MANTER=11900000001,11900000002,11900000003,11900000004,11900000005");
+  process.exit(2);
+}
+if (!PB_ADMIN_EMAIL || !PB_ADMIN_PASSWORD) {
+  console.error("Defina PB_ADMIN_EMAIL e PB_ADMIN_PASSWORD.");
+  process.exit(2);
+}
 const q = encodeURIComponent;
 
 async function api(method, path, token, body) {
@@ -47,14 +67,52 @@ async function apagar(col, lista, token, rotulo) {
 }
 
 const token = (await api("POST", "/api/collections/_superusers/auth-with-password", null, { identity: PB_ADMIN_EMAIL, password: PB_ADMIN_PASSWORD })).token;
-console.log(`Servidor: ${PB}${EXECUTAR ? "" : "   (simulação — nada é apagado; use --executar)"}\n`);
+console.log(`Servidor: ${PB}${EXECUTAR ? "" : "   (simulação: nada é apagado; use --executar)"}\n`);
 
-// 1. Empresas de teste automático
-const testes = await todos("empresas", 'slug ~ "teste-"', token);
+// 0. Backup antes de apagar (só com --executar)
+if (EXECUTAR) {
+  const nome = `antes_limpeza_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.zip`;
+  console.log(`Gerando backup ${nome}…`);
+  await api("POST", "/api/backups", token, { name: nome });
+  const lista = await api("GET", "/api/backups", token);
+  const feito = lista.find((b) => b.key === nome);
+  if (!feito || !(feito.size > 0)) {
+    console.error("O backup não foi gerado. Nada foi apagado.");
+    process.exit(1);
+  }
+  console.log(`Backup pronto: ${(feito.size / 1024 / 1024).toFixed(2)} MB. Fica no painel /_/ → Backups.\n`);
+}
+
+const empresas = await todos("empresas", "", token);
+const descartavel = new Set(empresas.filter((e) => e.slug.startsWith("teste-") || e.slug === "demo").map((e) => e.id));
+const reais = empresas.filter((e) => !descartavel.has(e.id)).map((e) => e.slug);
+console.log(`Lava rápidos reais (contas ligadas a eles nunca são apagadas): ${reais.join(", ") || "nenhum"}\n`);
+
+// 1. Contas que podem sair (calculado ANTES de apagar as empresas de teste)
+const usuarios = await todos("usuarios", "", token);
+const vinculos = await todos("vinculos", "", token);
+const porUsuario = new Map();
+for (const v of vinculos) {
+  if (!porUsuario.has(v.usuario)) porUsuario.set(v.usuario, []);
+  porUsuario.get(v.usuario).push(v.empresa);
+}
+const sair = [];
+const protegidas = [];
+for (const u of usuarios) {
+  if (MANTER.includes(u.celular)) continue;
+  const emps = porUsuario.get(u.id) || [];
+  if (emps.length === 0 ? !SEM_VINCULO : emps.some((e) => !descartavel.has(e))) protegidas.push(u);
+  else sair.push(u);
+}
+console.log(`Mantendo pela lista MANTER: ${usuarios.filter((u) => MANTER.includes(u.celular)).length} conta(s)`);
+console.log(`Mantendo por estarem ligadas a lava rápido real (ou sem vínculo): ${protegidas.length} conta(s)`);
+
+// 2. Empresas de teste automático
+const testes = empresas.filter((e) => e.slug.startsWith("teste-"));
 await apagar("empresas", testes, token, `empresas de teste (${testes.map((e) => e.slug).join(", ") || "nenhuma"})`);
 
-// 2. Movimento da demo
-const demo = (await todos("empresas", 'slug = "demo"', token))[0];
+// 3. Movimento da demo
+const demo = empresas.find((e) => e.slug === "demo");
 if (demo) {
   const e = `empresa = "${demo.id}"`;
   await apagar("vendas_itens", await todos("vendas_itens", e, token), token, "itens de venda da demo");
@@ -67,10 +125,7 @@ if (demo) {
   }
 }
 
-// 3. Contas (menos as mantidas)
-const usuarios = await todos("usuarios", "", token);
-const sair = usuarios.filter((u) => !MANTER.includes(u.celular));
-console.log(`Mantendo: ${usuarios.filter((u) => MANTER.includes(u.celular)).map((u) => `${u.celular} (${u.nome})`).join(", ")}`);
-await apagar("usuarios", sair, token, `contas (${sair.map((u) => u.celular).join(", ") || "nenhuma"})`);
+// 4. Contas de teste (o celular aparece só com os 4 últimos dígitos, LGPD)
+await apagar("usuarios", sair, token, `contas de teste (${sair.map((u) => "…" + String(u.celular).slice(-4)).join(", ") || "nenhuma"})`);
 
 console.log(EXECUTAR ? "\nPronto." : "\nSimulação concluída.");

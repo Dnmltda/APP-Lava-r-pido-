@@ -52,7 +52,8 @@ Teste: `scripts/testar-novidades.mjs` (39) + `testar-navegador.mjs` (68).
   serviços/preços/produtos. Equipe e senhas, vales, holerites, configurações e auditoria continuam só do dono.
   Promover funcionário a gerente continua na mesma tela. Teste: `scripts/testar-acessos.mjs` (48).
 - `scripts/limpar-producao.mjs`: deixa a produção pronta para testes com pessoas (apaga `teste-*`, o movimento
-  da demo e as contas, menos as mantidas). Sem `--executar` só mostra o que faria.
+  da demo e as contas de teste). A lista `MANTER` é obrigatória, conta ligada a lava rápido real nunca é apagada
+  e, com `--executar`, um backup é gerado antes. Sem `--executar` só mostra o que faria. Teste: `testar-limpeza.mjs`.
 
 ### Etapa 8: Testes e publicação
 Checklist completo com as evidências: [`docs/CHECKLIST-PRONTO.md`](docs/CHECKLIST-PRONTO.md).
