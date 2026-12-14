@@ -22,3 +22,32 @@ routerUse((e) => {
   }
   return e.next();
 });
+
+// Revisão 12/2026: limite de senhas erradas POR CELULAR, além do limite por IP.
+// Quem tenta adivinhar a senha de alguém trocando de internet (ou de IP) também é barrado.
+// 10 senhas erradas em 15 minutos bloqueiam aquele celular por 15 minutos. Acertar zera.
+onRecordAuthWithPasswordRequest((e) => {
+  const LIMITE = 10;
+  const JANELA_MS = 15 * 60 * 1000;
+  const celular = String(e.identity || "").replace(/[^0-9]/g, "");
+  if (!celular) return e.next();
+  const chave = "lr_login_falhas_" + celular;
+  const loja = $app.store();
+  const agora = Date.now();
+  let reg = loja.get(chave);
+  if (reg && agora - reg.desde > JANELA_MS) {
+    loja.remove(chave);
+    reg = null;
+  }
+  if (reg && reg.n >= LIMITE) {
+    throw new TooManyRequestsError("Muitas tentativas com este celular. Aguarde 15 minutos e tente de novo.");
+  }
+  try {
+    e.next();
+  } catch (err) {
+    const atual = loja.get(chave);
+    loja.set(chave, { n: (atual ? atual.n : 0) + 1, desde: atual ? atual.desde : agora });
+    throw err;
+  }
+  loja.remove(chave);
+}, "usuarios");
