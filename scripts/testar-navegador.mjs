@@ -652,7 +652,8 @@ async function main() {
       checar("a conta aberta agora é a do dono", sessao === "Dono Celular", sessao);
 
       await sairDoApp();
-      checar("o amigo aparece na lista, mas pede a senha", await p.getByRole("button", { name: /^Amigo Emprestado.*pede a senha/ }).isVisible());
+      // Espera a tela de entrada montar a lista depois de sair (no GitHub isso às vezes leva um instante).
+      checar("o amigo aparece na lista, mas pede a senha", await p.getByRole("button", { name: /^Amigo Emprestado.*pede a senha/ }).waitFor({ timeout: 10000 }).then(() => true, () => false));
       await p.getByRole("button", { name: /^Amigo Emprestado/ }).click();
       checar("tocar no amigo preenche o celular dele e pede só a senha", (await p.locator('input[type="tel"]').inputValue()).replace(/\D/g, "") === celAmigo);
       await p.getByRole("button", { name: "Esquecer Amigo Emprestado" }).click();
