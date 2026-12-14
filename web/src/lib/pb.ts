@@ -18,8 +18,12 @@ export function mensagemDeErro(err: unknown, padrao = "Algo deu errado. Tente de
       ? err.response.message
       : primeiroCampo || padrao;
   }
+  if (err instanceof ErroParaUsuario) return err.message;
   return padrao;
 }
+
+// Erro com mensagem já escrita para quem usa o app (ex.: conflito ao salvar).
+export class ErroParaUsuario extends Error {}
 
 // Fotos e notas protegidas: endereço do app sem extensão no fim (a CDN da Hostinger
 // descarta o "?token=" de endereços terminados em .png/.jpg).

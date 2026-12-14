@@ -4,7 +4,8 @@ import { Moldura } from "../componentes/Moldura";
 import { Aviso, Botao, Campo, Interruptor } from "../componentes/ui";
 import { useEmpresa } from "../contexto/Empresa";
 import { DIAS_SEMANA, mascaraCelular, somenteDigitos } from "../lib/formato";
-import { mensagemDeErro, pb, urlArquivo } from "../lib/pb";
+import { mensagemDeErro, urlArquivo } from "../lib/pb";
+import { atualizarSoMudou } from "../lib/salvar";
 import { pode } from "../lib/permissoes";
 import type { DiaFuncionamento } from "../lib/tipos";
 
@@ -76,21 +77,33 @@ export function Configuracoes() {
     for (const d of horario) {
       if (d.aberto && d.abre >= d.fecha) return setErro("Em algum dia o horário de abrir está depois do de fechar.");
     }
-    const dados = new FormData();
-    dados.append("nome", nome.trim());
-    dados.append("whatsapp", zap ? "55" + zap : "");
-    dados.append("endereco", endereco.trim());
-    dados.append("capacidade_simultanea", capacidade);
-    dados.append("oferece_busca", String(busca));
-    dados.append("tolerancia_min", tolerancia);
-    dados.append("aviso_min", aviso);
     const limpos = Object.fromEntries(Object.entries(textos).map(([k, v]) => [k, v.trim() || TEXTOS_PADRAO[k as ChaveTexto]]));
-    dados.append("textos_aviso", JSON.stringify({ ...(empresa.textos_aviso || {}), ...limpos }));
-    dados.append("horario_funcionamento", JSON.stringify(horario));
-    if (logo) dados.append("logo", logo);
+    const dados: Record<string, unknown> = {
+      nome: nome.trim(),
+      whatsapp: zap ? "55" + zap : "",
+      endereco: endereco.trim(),
+      capacidade_simultanea: Number(capacidade),
+      oferece_busca: busca,
+      tolerancia_min: Number(tolerancia),
+      aviso_min: Number(aviso),
+      textos_aviso: { ...(empresa.textos_aviso || {}), ...limpos },
+      horario_funcionamento: horario,
+    };
+    if (logo) dados.logo = logo;
     setSalvando(true);
     try {
-      await pb.collection("empresas").update(empresa.id, dados);
+      // Só o que mudou: outra pessoa (ou a tela de Tamanhos) pode ter salvo com esta tela aberta.
+      await atualizarSoMudou("empresas", empresa, dados, {
+        nome: "o nome",
+        whatsapp: "o WhatsApp",
+        endereco: "o endereço",
+        capacidade_simultanea: "a capacidade",
+        oferece_busca: "a busca do carro",
+        tolerancia_min: "a tolerância",
+        aviso_min: "o aviso",
+        textos_aviso: "os textos dos avisos",
+        horario_funcionamento: "o horário",
+      });
       await recarregarEmpresa();
       setOk(true);
       window.scrollTo({ top: 0, behavior: "smooth" });

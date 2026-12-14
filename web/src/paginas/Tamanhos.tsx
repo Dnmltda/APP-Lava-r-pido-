@@ -42,18 +42,21 @@ export function Tamanhos() {
 
   if (vinculo?.papel !== "patrao") return <Navigate to={`/${empresa.slug}`} replace />;
 
-  // Grava a tabela inteira de ajustes (o servidor valida). Escolher o tamanho padrão tira o ajuste.
+  // Grava a tabela de ajustes (o servidor valida). Escolher o tamanho padrão tira o ajuste.
+  // Revisão 12/2026: parte da tabela gravada AGORA no servidor (não da que estava na tela),
+  // para não desfazer um ajuste que outra pessoa fez com esta tela aberta.
   async function gravar(nome: string, porte: Porte | "", aviso: string) {
     setErro("");
     setMsg("");
-    const atuais: Record<string, Porte> = {};
-    for (const m of lista || []) if (m.ajustado) atuais[m.nome] = m.porte;
     const existente = (lista || []).find((m) => sem(m.nome) === sem(nome));
     const chave = existente?.nome || nome.trim();
-    if (!porte || (existente && existente.padrao && existente.padrao === porte)) delete atuais[chave];
-    else atuais[chave] = porte;
     setSalvando(chave);
     try {
+      const fresca = await pb.collection("empresas").getOne<{ tamanhos_modelos?: Record<string, Porte> | null }>(empresa.id, { fields: "tamanhos_modelos" });
+      const atuais: Record<string, Porte> = { ...(fresca.tamanhos_modelos || {}) };
+      for (const k of Object.keys(atuais)) if (sem(k) === sem(chave) && k !== chave) delete atuais[k];
+      if (!porte || (existente && existente.padrao && existente.padrao === porte)) delete atuais[chave];
+      else atuais[chave] = porte;
       await pb.collection("empresas").update(empresa.id, { tamanhos_modelos: atuais });
       esquecerModelos(empresa.id);
       await Promise.all([carregar(), recarregarEmpresa()]);

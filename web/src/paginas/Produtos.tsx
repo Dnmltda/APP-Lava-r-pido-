@@ -5,8 +5,11 @@ import { Aviso, Botao, Campo, Carregando, EstadoErro, EstadoVazio, Folha, Interr
 import { useEmpresa } from "../contexto/Empresa";
 import { reais } from "../lib/formato";
 import { mensagemDeErro, pb, urlArquivo } from "../lib/pb";
+import { atualizarSoMudou } from "../lib/salvar";
 import { pode } from "../lib/permissoes";
 import type { Produto, TipoComissao } from "../lib/tipos";
+
+const NOMES_CAMPOS = { nome: "o nome", descricao: "a descrição", preco: "o preço", estoque: "o estoque", estoque_minimo: "o estoque mínimo", comissao_tipo: "a comissão", comissao_valor: "a comissão", ativo: "a situação" };
 
 export function estoqueBaixo(p: Produto) {
   return p.ativo && p.estoque <= p.estoque_minimo;
@@ -215,21 +218,22 @@ function EditarProduto({
     if (isNaN(min) || min < 0) return setErro("Estoque mínimo inválido.");
     if (tipo !== "nenhuma" && (isNaN(com) || com <= 0)) return setErro("Informe o valor da comissão.");
     if (tipo === "percentual" && com > 100) return setErro("A porcentagem vai até 100.");
-    const dados = new FormData();
-    dados.append("empresa", empresaId);
-    dados.append("nome", nome.trim());
-    dados.append("descricao", descricao.trim());
-    dados.append("preco", String(Math.round(valor * 100) / 100));
-    dados.append("estoque", String(est));
-    dados.append("estoque_minimo", String(min));
-    dados.append("comissao_tipo", tipo);
-    dados.append("comissao_valor", String(com));
-    dados.append("ativo", String(ativo));
-    if (foto) dados.append("foto", foto);
+    const dados: Record<string, unknown> = {
+      nome: nome.trim(),
+      descricao: descricao.trim(),
+      preco: Math.round(valor * 100) / 100,
+      estoque: est,
+      estoque_minimo: min,
+      comissao_tipo: tipo,
+      comissao_valor: com,
+      ativo,
+    };
+    if (foto) dados.foto = foto;
     setSalvando(true);
     try {
-      if (produto) await pb.collection("produtos").update(produto.id, dados);
-      else await pb.collection("produtos").create(dados);
+      // Editando: só o que mudou (uma venda pode ter baixado o estoque com a tela aberta).
+      if (produto) await atualizarSoMudou("produtos", produto, dados, NOMES_CAMPOS);
+      else await pb.collection("produtos").create({ ...dados, empresa: empresaId });
       onSalvo();
     } catch (err) {
       setErro(mensagemDeErro(err));

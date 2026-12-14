@@ -8,6 +8,7 @@ import { useSessao } from "../contexto/Sessao";
 import { comprimirImagem } from "../lib/imagem";
 import { primeiroNome, reais } from "../lib/formato";
 import { mensagemDeErro, pb, urlProtegida } from "../lib/pb";
+import { atualizarSoMudou } from "../lib/salvar";
 import { pode } from "../lib/permissoes";
 import type { FechamentoDia } from "../lib/tipos";
 
@@ -142,14 +143,20 @@ function DiaDoFechamento({ dia, podeLancar, onSalvo }: { dia: string; podeLancar
     if (arquivos.length + (registro?.anexos?.length || 0) > 20) return setErro("No máximo 20 notas por dia.");
     setSalvando(true);
     try {
-      const f = new FormData();
-      f.append("cartao", String(valores.cartao));
-      f.append("pix", String(valores.pix));
-      f.append("dinheiro", String(valores.dinheiro));
-      f.append("observacao", obs.trim());
-      for (const a of arquivos) f.append(registro ? "anexos+" : "anexos", await comprimirImagem(a));
-      if (registro) await pb.collection("fechamentos_dia").update(registro.id, f);
-      else {
+      const notas: Blob[] = [];
+      for (const a of arquivos) notas.push(await comprimirImagem(a));
+      if (registro) {
+        // Só o que mudou: outra pessoa pode ter salvo o mesmo dia com a tela aberta.
+        const novos: Record<string, unknown> = { ...valores, observacao: obs.trim() };
+        if (notas.length) novos["anexos+"] = notas;
+        await atualizarSoMudou("fechamentos_dia", registro, novos, { cartao: "o cartão", pix: "o Pix", dinheiro: "o dinheiro", observacao: "a observação" });
+      } else {
+        const f = new FormData();
+        f.append("cartao", String(valores.cartao));
+        f.append("pix", String(valores.pix));
+        f.append("dinheiro", String(valores.dinheiro));
+        f.append("observacao", obs.trim());
+        for (const n of notas) f.append("anexos", n);
         f.append("empresa", empresa.id);
         f.append("dia", dia);
         f.append("criado_por", usuario!.id);
