@@ -1,0 +1,43 @@
+# Monta o pacote da Hostinger (dist-hostinger/lava-rapido.zip) numa máquina Linux do GitHub.
+# Só monta e guarda o pacote como artefato: NÃO publica nada. A publicação continua manual
+# (backup antes, envio pela API da Hostinger e conferência), como manda o CLAUDE.md.
+# O computador do Diego é Windows e não tem o gcc de Linux que o execve.node precisa.
+name: Pacote Hostinger
+
+on:
+  workflow_dispatch:
+
+jobs:
+  pacote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: deploy/hostinger/pocketbase/go.mod
+          cache-dependency-path: deploy/hostinger/pocketbase/go.sum
+
+      - name: Montar o pacote
+        run: ./scripts/empacotar-hostinger.sh
+
+      - name: Conferir o pacote
+        run: |
+          unzip -l dist-hostinger/lava-rapido.zip | grep -E "server.js|execve.node|pocketbase$|pb_public/index.html|pb_migrations/1794100001"
+          echo "### Pacote da Hostinger" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: ${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tamanho: $(du -h dist-hostinger/lava-rapido.zip | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: $(sha256sum dist-hostinger/lava-rapido.zip | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lava-rapido-${{ github.sha }}
+          path: dist-hostinger/lava-rapido.zip
+          retention-days: 14
